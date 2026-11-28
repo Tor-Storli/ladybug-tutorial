@@ -1,0 +1,528 @@
+---
+title: 'LadybugDB: Embedded Graph database - in Python'
+subtitle: Python client, Cypher queries and graph visualization
+author: "Tor Storli and <br> Claude Sonnet 5.5 Medium (Anthropic's AI assistant)"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: false
+    code-tools: true
+    embed-resources: true
+    theme: cosmo
+jupyter: python3
+execute:
+  echo: true
+  warning: false
+---
+
+[LadybugDB](https://docs.ladybugdb.com){.external target="_blank"} is an embedded graph database (think "SQLite for graphs") that you query with **Cypher**.
+
+**In this notebook we will:**
+
+1.  Create a database and define a schema\
+2.  Load a small social/work network from CSV files with `COPY FROM`\
+3.  Query it with Cypher (filters, aggregations, multi-hop, shortest path)\
+4.  Pull results into pandas / Polars / NetworkX\
+5.  **Visualize** the graph interactively, right in the notebook\
+6.  Open the same database in **Ladybug Explorer** (the web UI)
+
+## 0. Install
+
+Run once in a terminal (or uncomment the cell below). The Python package is `real-ladybug`.
+
+```{python}
+#| eval: false
+# %pip install real-ladybug pandas polars networkx plotly pyvis matplotlib pyarrow nbformat
+```
+
+```{python}
+import real_ladybug as lb      # the Ladybug Python client (the docs alias it as `lb`)
+import pandas as pd
+import networkx as nx
+
+print("Ladybug client loaded:", lb.__name__)
+```
+
+## 1. Create a database and a connection
+
+Pass a file path to persist the database to disk, or `":memory:"` for a throwaway one. We use a file so we can open it in Ladybug Explorer at the end.
+
+```{python}
+import shutil, pathlib
+
+DB_PATH = pathlib.Path("social.lbdb")
+
+# Start fresh each run so the notebook is re-runnable
+# (depending on version the database may be a single file or a directory)
+for p in (DB_PATH, pathlib.Path(str(DB_PATH) + ".wal")):
+    if p.is_dir():
+        shutil.rmtree(p)
+    elif p.exists():
+        p.unlink()
+
+db   = lb.Database(str(DB_PATH))
+conn = lb.Connection(db)
+```
+
+## 2. Define the schema
+
+Ladybug is a *structured* property graph: you declare **node tables** and **relationship tables** first.
+
+```{python}
+conn.execute("CREATE NODE TABLE Person(name STRING PRIMARY KEY, age INT64, job STRING)")
+conn.execute("CREATE NODE TABLE City(name STRING PRIMARY KEY, country STRING)")
+conn.execute("CREATE NODE TABLE Company(name STRING PRIMARY KEY, industry STRING)")
+
+conn.execute("CREATE REL TABLE Follows(FROM Person TO Person, since INT64)")
+conn.execute("CREATE REL TABLE LivesIn(FROM Person TO City)")
+conn.execute("CREATE REL TABLE WorksAt(FROM Person TO Company, role STRING)")
+print("Schema created")
+```
+
+## 3. Load data from CSV files
+
+For real datasets the usual approach is to keep the data in **CSV files** and bulk load them with Cypher's `COPY FROM`. It is the fastest way to load data, and there is no Python loop at all.
+
+Rules of thumb: - **Node files:** columns in the same order as the node table; the first row is a header. - **Relationship files:** the first two columns are the **primary keys** of the `FROM` and `TO` nodes, then any relationship properties. - Load **nodes first, then relationships**, because a relationship can only connect nodes that already exist.
+
+#### 3.1 Create the CSV files\n(In your own project you would already have these files. Here we write them from small Python lists so the notebook is self-contained.)
+
+```{python}
+import pandas as pd, pathlib
+
+people = [
+    ("Alice", 34, "Data Scientist"), ("Bob", 28, "Engineer"),   ("Carol", 41, "Manager"),
+    ("Dave", 25, "Designer"),        ("Eve", 37, "Engineer"),   ("Frank", 30, "Analyst"),
+    ("Grace", 45, "Director"),       ("Heidi", 29, "Engineer"), ("Ivan", 33, "Data Scientist"),
+    ("Judy", 26, "Analyst"),         ("Mallory", 39, "Consultant"), ("Niaj", 31, "Designer"),
+]
+cities    = [("Toronto", "Canada"), ("Chicago", "USA"), ("Oslo", "Norway")]
+companies = [("Acme Corp", "Manufacturing"), ("Globex", "Technology"), ("Initech", "Finance")]
+
+# who lives where, and who works where (with a job role)
+lives = {"Alice":"Toronto","Bob":"Toronto","Carol":"Chicago","Dave":"Chicago","Eve":"Chicago","Frank":"Oslo",
+         "Grace":"Toronto","Heidi":"Oslo","Ivan":"Chicago","Judy":"Oslo","Mallory":"Toronto","Niaj":"Chicago"}
+works = {"Alice":("Globex","Lead"),"Bob":("Globex","Engineer"),"Carol":("Acme Corp","Manager"),
+         "Dave":("Acme Corp","Designer"),"Eve":("Globex","Engineer"),"Frank":("Initech","Analyst"),
+         "Grace":("Initech","Director"),"Heidi":("Globex","Engineer"),"Ivan":("Acme Corp","Scientist"),
+         "Judy":("Initech","Analyst"),"Mallory":("Acme Corp","Consultant"),"Niaj":("Globex","Designer")}
+
+# (follower, followed, year they started following)
+follows = [("Alice","Bob",2018),("Alice","Carol",2019),("Bob","Eve",2020),("Bob","Dave",2021),
+           ("Carol","Grace",2017),("Dave","Eve",2022),("Eve","Frank",2019),("Frank","Grace",2020),
+           ("Grace","Heidi",2021),("Heidi","Ivan",2022),("Ivan","Judy",2023),("Judy","Alice",2024),
+           ("Carol","Alice",2019),("Mallory","Alice",2023),("Niaj","Dave",2022),("Eve","Bob",2021),
+           ("Grace","Carol",2018),("Heidi","Frank",2023)]
+
+pathlib.Path("csv").mkdir(exist_ok=True)
+
+# node files
+pd.DataFrame(people,    columns=["name", "age", "job"]).to_csv("csv/person.csv", index=False)
+pd.DataFrame(cities,    columns=["name", "country"]).to_csv("csv/city.csv", index=False)
+pd.DataFrame(companies, columns=["name", "industry"]).to_csv("csv/company.csv", index=False)
+
+# relationship files: "from" and "to" hold the primary keys (the names) of the two nodes
+pd.DataFrame(list(lives.items()), columns=["from", "to"]).to_csv("csv/lives_in.csv", index=False)
+pd.DataFrame([(p, c, r) for p, (c, r) in works.items()],
+             columns=["from", "to", "role"]).to_csv("csv/works_at.csv", index=False)
+pd.DataFrame(follows, columns=["from", "to", "since"]).to_csv("csv/follows.csv", index=False)
+
+print(open("csv/follows.csv").read().splitlines()[:4])
+```
+
+### 3.2 Peek at a node file and a relationship file
+
+```{python}
+print(pd.read_csv("csv/person.csv").head(3), "\n")
+print(pd.read_csv("csv/follows.csv").head(3))
+```
+
+### 3.3 Load the nodes with `COPY FROM`
+
+One line per file. `header=true` tells Ladybug the first row holds column names, not data.
+
+```{python}
+conn.execute("COPY Person  FROM 'csv/person.csv'  (header=true)")
+conn.execute("COPY City    FROM 'csv/city.csv'    (header=true)")
+conn.execute("COPY Company FROM 'csv/company.csv' (header=true)")
+```
+
+### 3.4 Load the relationships with `COPY FROM`
+
+The first two columns of each file (`from`, `to`) are matched to the primary keys of the connected nodes, so there is no separate `MATCH` step. Any extra columns (`role`, `since`) become properties on the relationship.
+
+```{python}
+conn.execute("COPY LivesIn FROM 'csv/lives_in.csv' (header=true)")
+conn.execute("COPY WorksAt FROM 'csv/works_at.csv' (header=true)")
+conn.execute("COPY Follows FROM 'csv/follows.csv'  (header=true)")
+```
+
+### 3.5 Check it worked
+
+```{python}
+print(conn.execute("MATCH (n) RETURN count(*)").get_next()[0], "nodes loaded")
+print(conn.execute("MATCH ()-[r]->() RETURN count(*)").get_next()[0], "relationships loaded")
+```
+
+## 4. Querying with Cypher
+
+### 4.0 How to read a MATCH: aliases and labels
+
+```         
+MATCH (a:Person)-[f:Follows]->(b:Person)
+       │  │        │  │          │
+       │  │        │  │          └─ label  (a table name from your schema)
+       │  └─ label │  └─ label
+       └─ alias    └─ alias   (aliases are names YOU make up)
+```
+
+-   **Label** (`Person`, `Follows`): must match a table in your schema.
+-   **Alias** (`a`, `f`, `b`): a variable name you choose. It is only valid inside that one query.
+-   The arrow `->` shows direction: `a` follows `b`.
+
+**Example 1: the basic pattern.** Aliases `a`, `f`, `b`.
+
+```{python}
+conn.execute("""
+    MATCH (a:Person)-[f:Follows]->(b:Person)
+    RETURN a.name, b.name, f.since
+    ORDER BY f.since
+    LIMIT 5
+""").get_as_df()
+```
+
+**Example 2: same query, different aliases.** The letters are arbitrary, so descriptive names make queries easier to read.
+
+```{python}
+conn.execute("""
+    MATCH (follower:Person)-[rel:Follows]->(followed:Person)
+    RETURN follower.name AS follower, followed.name AS followed, rel.since AS since
+    ORDER BY since
+    LIMIT 5
+""").get_as_df()
+```
+
+**Example 3: aliases only exist inside one query.** Here the same tables get brand new letters.
+
+```{python}
+conn.execute("""
+    MATCH (x:Person)-[w:Follows]->(y:Person)
+    WHERE w.since = 2019
+    RETURN x.name AS follower, y.name AS followed
+""").get_as_df()
+```
+
+**Example 4: an alias lets you filter.** `WHERE p.age > 40` refers to the node bound to `p`.
+
+```{python}
+conn.execute("""
+    MATCH (p:Person)
+    WHERE p.age > 40
+    RETURN p.name, p.age
+""").get_as_df()
+```
+
+**Example 5: you can leave an alias out** when you don't need to refer to that part later. Both queries below give the same count.
+
+```{python}
+with_alias    = conn.execute("MATCH (a:Person)-[f:Follows]->(b:Person) RETURN count(*)").get_next()[0]
+without_alias = conn.execute("MATCH (:Person)-[:Follows]->(:Person) RETURN count(*)").get_next()[0]
+print(with_alias, without_alias)
+```
+
+**Example 6: two hops need two relationship aliases** if you want both `since` values (`f1`, `f2`). Reusing `b` ties the two steps together.
+
+```{python}
+conn.execute("""
+    MATCH (a:Person)-[f1:Follows]->(b:Person)-[f2:Follows]->(c:Person)
+    WHERE a.name = 'Alice'
+    RETURN a.name AS start, f1.since AS first_since, b.name AS via, f2.since AS second_since, c.name AS finish
+    ORDER BY via, finish
+""").get_as_df()
+```
+
+**Example 7: different node types in one pattern.** Each alias gets its own label.
+
+```{python}
+conn.execute("""
+    MATCH (p:Person)-[w:WorksAt]->(co:Company)
+    WHERE co.name = 'Globex'
+    RETURN p.name, w.role, co.industry
+""").get_as_df()
+```
+
+### 4.1 Simple filter → pandas DataFrame
+
+```{python}
+conn.execute("""
+    MATCH (p:Person) WHERE p.age > 35 
+    RETURN p.name, p.age, p.job 
+    ORDER BY p.age DESC
+""").get_as_df()
+```
+
+### 4.2 Aggregation: people per city and average age
+
+```{python}
+conn.execute("""
+    MATCH (p:Person)-[:LivesIn]->(c:City)
+    RETURN c.name AS city, count(p) AS people, round(avg(p.age), 1) AS avg_age
+    ORDER BY people DESC
+""").get_as_df()
+```
+
+### 4.3 Who follows whom (relationship properties)
+
+```{python}
+conn.execute("""
+    MATCH (a:Person)-[f:Follows]->(b:Person)
+    WHERE f.since >= 2022
+    RETURN a.name AS follower, b.name AS followed, f.since AS since
+    ORDER BY since, follower
+""").get_as_df()
+```
+
+### 4.4 Multi-hop: colleagues who live in a different city
+
+```{python}
+conn.execute("""
+    MATCH (a:Person)-[:WorksAt]->(co:Company)<-[:WorksAt]-(b:Person),
+          (a)-[:LivesIn]->(c1:City), (b)-[:LivesIn]->(c2:City)
+    WHERE a.name < b.name AND c1.name <> c2.name
+    RETURN co.name AS company, a.name AS person_a, c1.name AS city_a, b.name AS person_b, c2.name AS city_b
+    ORDER BY company
+""").get_as_df()
+```
+
+### 4.5 Variable-length paths: who can Alice reach within 3 follows?
+
+```{python}
+conn.execute("""
+    MATCH (a:Person {name:$who})-[:Follows*1..3]->(b:Person)
+    RETURN DISTINCT b.name AS reachable ORDER BY reachable
+""", {"who": "Alice"}).get_as_df()
+```
+
+### 4.6 Shortest path: Mallory → Heidi
+
+```{python}
+r = conn.execute("""
+    MATCH (a:Person {name:'Mallory'})-[e:Follows* SHORTEST 1..10]->(b:Person {name:'Heidi'})
+    RETURN length(e) AS hops, nodes(e) AS path
+""")
+row = r.get_next()
+print("Hops:", row[0])
+# nodes(e) returns only the intermediate nodes, so add the two endpoints back
+print(" -> ".join(["Mallory"] + [n["name"] for n in row[1]] + ["Heidi"]))
+```
+
+### 4.7 Other result formats
+
+`QueryResult` can also give you Polars, Arrow, plain Python lists, or dictionaries.
+
+```{python}
+q = "MATCH (p:Person) RETURN p.name AS name, p.age AS age ORDER BY age LIMIT 3"
+print(conn.execute(q).get_all())              # list of lists
+print(conn.execute(q).rows_as_dict().get_all())  # list of dicts
+conn.execute(q).get_as_pl()                    # Polars DataFrame (pip install polars)
+```
+
+## 5. Graph algorithms with NetworkX
+
+#### [NetworkX](https://networkx.org/en/ "Click and follow link"){.external target="_blank"} is a Python package for the creation, manipulation, and study of the structure, dynamics, and functions of complex networks.
+
+**NetworkX - Software for complex networks**
+
+-   Data structures for graphs, digraphs, and multigraphs\
+-   Many standard graph algorithms\
+-   Network structure and analysis measures\
+-   Generators for classic graphs, random graphs, and synthetic networks\
+-   Nodes can be "anything" (e.g., text, images, XML records)\
+-   Edges can hold arbitrary data (e.g., weights, time-series)\
+-   Open source 3-clause BSD license\
+-   Well tested with over 90% code coverage\
+-   Additional benefits from Python include fast prototyping, easy to teach, and multi-platform
+
+[`get_as_networkx()`](https://docs.ladybugdb.com/get-started/graph-algorithms/#create-a-networkx-graph){.external target="_blank"} converts any query that returns **nodes and relationships** into a NetworkX graph, so you can run PageRank, community detection, centrality, etc.
+
+::: callout-note
+`get_as_networkx()` is a helper method provided by some Python graph database clients—such as LadybugDB — to convert query result sets directly into an in-memory NetworkX graph object.\
+Instead of forcing you to manually iterate through a database response, extract nodes, parse edges, and build a graph from scratch, calling `.get_as_networkx()` handles the formatting conversion automatically.
+:::
+
+```{python}
+res = conn.execute("MATCH (a:Person)-[f:Follows]->(b:Person) RETURN a, f, b")
+G = res.get_as_networkx()
+print(type(G).__name__, G.number_of_nodes(), "nodes,", G.number_of_edges(), "edges")
+
+# PageRank on the follow graph (collapse parallel edges first)
+pr = nx.pagerank(nx.DiGraph(G))
+pd.Series(pr, name="pagerank").sort_values(ascending=False).head(5).to_frame()
+```
+
+## 6. Visualize the graph
+
+Ladybug Explorer colors nodes by label and shows properties on hover/click.    
+We can get a very similar look inside the notebook with **Plotly** (interactive: hover, zoom, pan).
+
+The helper below takes *any* Cypher query that returns nodes/relationships and draws it.
+
+```{python}
+import plotly.graph_objects as go
+import networkx as nx, pathlib, webbrowser
+
+PALETTE = {"Person": "#4C78A8", "City": "#F58518", "Company": "#54A24B"}
+
+def _tip(title, props):
+    return f"<b>{title}</b><br>" + "<br>".join(f"{k}: {v}" for k, v in props.items())
+
+def show_graph(query, params=None, height=600, seed=7):
+    """Run a Cypher query that returns nodes/rels and draw it as an interactive Plotly graph
+    (hover for properties, zoom, pan). Colors nodes by label, like Ladybug Explorer."""
+    G = conn.execute(query, params or {}).get_as_networkx()
+    pos = nx.spring_layout(nx.Graph(G), seed=seed, k=1.2 / max(len(G), 1) ** 0.5, iterations=200)
+
+    fig = go.Figure()
+
+    # edges: lines + arrowheads + invisible midpoint markers that carry the hover text
+    mx, my, mt = [], [], []
+    for u, v, d in G.edges(data=True):
+        (x0, y0), (x1, y1) = pos[u], pos[v]
+        fig.add_annotation(x=x1, y=y1, ax=x0, ay=y0, xref="x", yref="y", axref="x", ayref="y",
+                           showarrow=True, arrowhead=3, arrowsize=1.2, arrowwidth=1.2,
+                           arrowcolor="#9aa0a6", standoff=14, startstandoff=14, text="")
+        props = {k: x for k, x in d.items() if not k.startswith("_")}
+        mx.append((x0 + x1) / 2); my.append((y0 + y1) / 2); mt.append(_tip(d["_LABEL"], props))
+    fig.add_trace(go.Scatter(x=mx, y=my, mode="markers", hoverinfo="text", text=mt,
+                             marker=dict(size=10, color="rgba(0,0,0,0)"), showlegend=False))
+
+    # nodes: one trace per label so the legend works
+    labels = sorted({d.get("_LABEL", "Node") for _, d in G.nodes(data=True)})
+    for lab in labels:
+        ids = [n for n, d in G.nodes(data=True) if d.get("_LABEL") == lab]
+        fig.add_trace(go.Scatter(
+            x=[pos[n][0] for n in ids], y=[pos[n][1] for n in ids],
+            mode="markers+text", name=lab, textposition="middle center",
+            text=[str(G.nodes[n].get("name", n)) for n in ids],
+            textfont=dict(size=10, color="white"),
+            hoverinfo="text",
+            hovertext=[_tip(lab, {k: x for k, x in G.nodes[n].items() if not k.startswith("_") and k != lab}) for n in ids],
+            marker=dict(size=46 if lab == "Person" else 56, color=PALETTE.get(lab, "#999"),
+                        line=dict(width=2, color="white"))))
+
+    fig.update_layout(height=height, plot_bgcolor="white", margin=dict(l=10, r=10, t=10, b=10),
+                      xaxis=dict(visible=False), yaxis=dict(visible=False),
+                      legend=dict(orientation="h", y=1.02))
+    fig.show()
+    return G
+```
+
+**Optional:** a PyVis version that opens in your web browser (physics-based, draggable nodes). Use this if you prefer that look; it does not depend on the notebook renderer.
+
+```{python}
+from pyvis.network import Network
+
+def show_graph_browser(query, params=None, filename="graph_view.html"):
+    G = conn.execute(query, params or {}).get_as_networkx()
+    net = Network(height="900px", width="100%", directed=True, cdn_resources="in_line")
+    for nid, d in G.nodes(data=True):
+        lab = d.get("_LABEL", "Node")
+        net.add_node(nid, label=str(d.get("name", nid)), color=PALETTE.get(lab, "#999"),
+                     title=_tip(lab, {k: v for k, v in d.items() if not k.startswith("_") and k != lab}))
+    for u, v, d in G.edges(data=True):
+        net.add_edge(u, v, label=d["_LABEL"], arrows="to")
+    path = pathlib.Path(filename).resolve()
+    path.write_text(net.generate_html(), encoding="utf-8")
+    webbrowser.open(path.as_uri())
+    print("Opened", path)
+```
+
+### 6.1 The whole graph
+
+```{python}
+_ = show_graph("MATCH (a)-[r]->(b) RETURN a, r, b")
+```
+
+### 6.2 Just the follow network
+
+```{python}
+_ = show_graph("MATCH (a:Person)-[f:Follows]->(b:Person) RETURN a, f, b")
+```
+
+### 6.3 A query result: Alice's 2-hop neighborhood
+
+```{python}
+_ = show_graph("""
+    MATCH p = (a:Person {name:'Alice'})-[:Follows*1..2]->(b:Person)
+    RETURN p
+""", height=500)
+```
+
+### 6.4 Shortest path highlighted
+
+```{python}
+_ = show_graph("""
+    MATCH p = (a:Person {name:'Mallory'})-[:Follows* SHORTEST 1..10]->(b:Person {name:'Heidi'})
+    RETURN p
+""", height=400)
+```
+
+In the Cypher query above, `[:Follows* SHORTEST 1..10]` represents a variable-length shortest path traversal across a sequence of relationships.    
+
+**Here is the exact breakdown of how this specific syntax works:**    
+`MATCH p = (a:Person {name:'Mallory'})-[:Follows* SHORTEST 1..10]->(b:Person{name:'Heidi'}) RETURN p`       
+- `[:Follows`: This restricts the path traversal exclusively to relationships labeled Follows. The query will ignore any other relationship types (like Friend, WorksWith, etc.).     
+- `*`: This indicates a variable-length path (or a chain of relationships), meaning the query is searching for indirect connections (e.g., Mallory follows someone, who follows someone else, who eventually follows Heidi).     
+- `SHORTEST`: This is an algorithmic modifier that instructs the graph engine to find and return only the single shortest path of connections between Mallory and Heidi that matches the criteria, rather than evaluating or returning every possible valid path.      
+- `1..10]`: This sets the upper and lower hop limits (the depth or distance) for the search:    
+	- `1`: A minimum of 1 relationship (meaning if Mallory directly follows Heidi, that path is valid).    
+	- `10`: A maximum of 10 relationships/hops away. If Heidi is more than 10 degrees of separation away from Mallory, the query will return no results.
+
+### 6.5 Size nodes by PageRank (Matplotlib, static)
+
+```{python}
+import matplotlib.pyplot as plt
+
+H = nx.DiGraph(conn.execute("MATCH (a:Person)-[f:Follows]->(b:Person) RETURN a, f, b").get_as_networkx())
+pr = nx.pagerank(H)
+pos = nx.spring_layout(H, seed=7, k=0.9)
+labels = {n: d["name"] for n, d in H.nodes(data=True)}
+
+fig, ax = plt.subplots(figsize=(8, 6))
+nx.draw_networkx_edges(H, pos, ax=ax, alpha=0.4, arrows=True, arrowsize=12, edge_color="#888")
+nx.draw_networkx_nodes(H, pos, ax=ax, node_color="#4C78A8",
+                       node_size=[3000 * pr[n] * 10 for n in H.nodes], alpha=0.9)
+nx.draw_networkx_labels(H, pos, labels, font_size=9, font_color="white", ax=ax)
+ax.set_title("Follow network — node size = PageRank"); ax.axis("off")
+plt.show()
+```
+
+## 7. Open the database in Ladybug Explorer
+
+Explorer is Ladybug's web UI (graph view, query editor, schema browser). It runs as a Docker container.
+
+**Steps** 1. Run the next cell to flush and close the database (Explorer needs exclusive access to the file). 2. In a terminal, run the `docker run` command it prints. 3. Open <http://localhost:8000> and try a query like `MATCH (a)-[r]->(b) RETURN a, r, b`.
+
+```{python}
+conn.close()
+db.close()
+
+folder = DB_PATH.resolve().parent
+print("Run this in a terminal:\n")
+print(f'docker run -p 8000:8000 -v "{folder}":/database -e LBUG_FILE={DB_PATH.name} --rm ghcr.io/ladybugdb/explorer:latest')
+print("\nThen open http://localhost:8000")
+```
+
+## Recap
+
+| Task         | API                                                      |
+|--------------|----------------------------------------------------------|
+| Open a DB    | `lb.Database(path)` / `lb.Connection(db)`                |
+| Run Cypher   | `conn.execute(query, params)`                            |
+| DataFrames   | `.get_as_df()`, `.get_as_pl()`, `.get_as_arrow()`        |
+| Graph object | `.get_as_networkx()`                                     |
+| Visualize    | Plotly helper (in-notebook) or Ladybug Explorer (web UI) |
+
+Docs: <https://docs.ladybugdb.com>

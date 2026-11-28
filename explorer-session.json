@@ -1,0 +1,251 @@
+{
+  "settings": {
+    "allSettings": {
+      "graphViz": {
+        "default": {
+          "node": {
+            "labelCfg": {
+              "style": {
+                "fontSize": 12,
+                "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                "fontWeight": 300,
+                "fill": "#ffffff"
+              }
+            },
+            "size": 75,
+            "style": {
+              "lineWidth": 3,
+              "fill": "#FF0000"
+            }
+          },
+          "rel": {
+            "size": 3,
+            "opacity": 1,
+            "style": {
+              "endArrow": {
+                "path": "M 0,0 L 8,4 L 8,-4 Z",
+                "fill": "#e2e2e2"
+              },
+              "stroke": "#e2e2e2"
+            },
+            "labelCfg": {
+              "style": {
+                "fontSize": 12,
+                "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                "fontWeight": 300,
+                "background": {
+                  "fill": "#ffffff",
+                  "padding": [
+                    2,
+                    2,
+                    2,
+                    2
+                  ],
+                  "radius": 2
+                }
+              },
+              "autoRotate": true
+            }
+          }
+        },
+        "nodes": {
+          "City": {
+            "name": "City",
+            "g6Settings": {
+              "labelCfg": {
+                "style": {
+                  "fontSize": 12,
+                  "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                  "fontWeight": 300,
+                  "fill": "#ffffff"
+                }
+              },
+              "size": 75,
+              "style": {
+                "lineWidth": 3,
+                "fill": "#4e79a7",
+                "stroke": "#3e6085"
+              }
+            },
+            "label": "name"
+          },
+          "Company": {
+            "name": "Company",
+            "g6Settings": {
+              "labelCfg": {
+                "style": {
+                  "fontSize": 12,
+                  "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                  "fontWeight": 300,
+                  "fill": "#ffffff"
+                }
+              },
+              "size": 75,
+              "style": {
+                "lineWidth": 3,
+                "fill": "#59a14f",
+                "stroke": "#47803f"
+              }
+            },
+            "label": "name"
+          },
+          "Person": {
+            "name": "Person",
+            "g6Settings": {
+              "labelCfg": {
+                "style": {
+                  "fontSize": 12,
+                  "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                  "fontWeight": 300,
+                  "fill": "#ffffff"
+                }
+              },
+              "size": 75,
+              "style": {
+                "lineWidth": 3,
+                "fill": "#e15759",
+                "stroke": "#b44547"
+              }
+            },
+            "label": "name"
+          }
+        },
+        "rels": {
+          "Follows": {
+            "name": "Follows",
+            "g6Settings": {
+              "size": 3,
+              "opacity": 1,
+              "style": {
+                "endArrow": {
+                  "path": "M 0,0 L 8,4 L 8,-4 Z",
+                  "fill": "#e2e2e2"
+                },
+                "stroke": "#e2e2e2",
+                "startArrow": false
+              },
+              "labelCfg": {
+                "style": {
+                  "fontSize": 12,
+                  "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                  "fontWeight": 300,
+                  "background": {
+                    "fill": "#ffffff",
+                    "padding": [
+                      2,
+                      2,
+                      2,
+                      2
+                    ],
+                    "radius": 2
+                  }
+                },
+                "autoRotate": true
+              }
+            },
+            "label": "_label"
+          },
+          "LivesIn": {
+            "name": "LivesIn",
+            "g6Settings": {
+              "size": 3,
+              "opacity": 1,
+              "style": {
+                "endArrow": {
+                  "path": "M 0,0 L 8,4 L 8,-4 Z",
+                  "fill": "#e2e2e2"
+                },
+                "stroke": "#e2e2e2",
+                "startArrow": false
+              },
+              "labelCfg": {
+                "style": {
+                  "fontSize": 12,
+                  "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                  "fontWeight": 300,
+                  "background": {
+                    "fill": "#ffffff",
+                    "padding": [
+                      2,
+                      2,
+                      2,
+                      2
+                    ],
+                    "radius": 2
+                  }
+                },
+                "autoRotate": true
+              }
+            },
+            "label": "_label"
+          },
+          "WorksAt": {
+            "name": "WorksAt",
+            "g6Settings": {
+              "size": 3,
+              "opacity": 1,
+              "style": {
+                "endArrow": {
+                  "path": "M 0,0 L 8,4 L 8,-4 Z",
+                  "fill": "#e2e2e2"
+                },
+                "stroke": "#e2e2e2",
+                "startArrow": false
+              },
+              "labelCfg": {
+                "style": {
+                  "fontSize": 12,
+                  "fontFamily": "Helvetica Neue, Helvetica, Arial, sans-serif",
+                  "fontWeight": 300,
+                  "background": {
+                    "fill": "#ffffff",
+                    "padding": [
+                      2,
+                      2,
+                      2,
+                      2
+                    ],
+                    "radius": 2
+                  }
+                },
+                "autoRotate": true
+              }
+            },
+            "label": "_label"
+          }
+        }
+      },
+      "performance": {
+        "maxNumberOfNodes": 500,
+        "maxNumberOfNodesWithLabels": 200,
+        "maxNumberOfNodesToExpand": 50
+      },
+      "tableView": {
+        "rowsPerPage": 10
+      },
+      "schemaView": {
+        "showRelLabels": "ALWAYS"
+      },
+      "gpt": {
+        "model": "gemini-2.0-flash",
+        "llmProvider": "GEMINI",
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/"
+      },
+      "colors": [
+        "#76b7b2",
+        "#9c755f",
+        "#e58d96",
+        "#d5b441",
+        "#af7aa1",
+        "#d97f27"
+      ]
+    }
+  },
+  "history": [
+    {
+      "uuid": "488b09ee-e30b-4370-9fc7-3dbea5e42c4d",
+      "isQueryGenerationMode": false,
+      "cypherQuery": "// Query to retrieve 5 relationships from the graph.\n// ▶️ Run this query by clicking the play button or pressing Shift + Enter.\nMATCH (a)-[r]->(b) RETURN * LIMIT 5;"
+    }
+  ]
+}

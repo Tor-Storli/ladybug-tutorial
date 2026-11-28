@@ -17,6 +17,46 @@ execute:
   warning: false
 ---
 
+## Why a graph database?
+
+Most of us learn databases as **tables**: rows and columns, like a spreadsheet. That model is called *relational*, and tools like PostgreSQL, MySQL and SQL Server use it. It has worked well for decades.
+
+A **graph database** stores data differently. It keeps things (**nodes**) and the connections between them (**relationships**). Think of a whiteboard with circles and arrows: people, places and companies are the circles, and "follows", "lives in" and "works at" are the arrows. The arrows are stored as real data, not worked out later.
+
+### The key difference
+
+In a relational database, a connection is found by **joining** tables at query time. One join is fine. But a question like *"friends of friends of friends"* needs a join for every hop, and the query gets longer and slower as the chain grows.
+
+In a graph database, a relationship is already stored next to the node it belongs to. Following it is a short step, so questions about connections are natural to write and usually fast.
+
+### When a graph database is a good fit
+
+- Your questions are about **connections**: who knows whom, what depends on what, how A is linked to B
+- You need **multi-hop** answers: "people you may know", "shortest route", "what is affected if this fails"
+- Your data is highly **linked**: social networks, recommendations, fraud rings, supply chains, knowledge graphs, IT networks
+- Your data's shape changes often and new kinds of links keep appearing
+
+### When a relational database is a better fit
+
+- Your data is **tabular and regular**: invoices, inventory, payroll, orders
+- Your work is mostly **totals and reports**: sums, averages and group-bys across many rows
+- You rely on the huge SQL ecosystem of tools, skills and reporting software
+- Your queries rarely follow connections more than one or two steps deep
+
+### Pros and cons at a glance
+
+| | Graph database | Relational database |
+|---|---|---|
+| **Strengths** | Easy, readable queries about connections. Fast multi-hop questions. Flexible when the data model changes. | Mature and widely known. Great for reports and totals. Huge tool and talent pool. |
+| **Weaknesses** | Smaller community and fewer tools. Fewer people know the query languages. Less suited to big table-style reporting. | Multi-hop questions need many joins, which are hard to write and can be slow. Connections are less visible in the data model. |
+| **Query language** | Cypher (pattern matching) | SQL |
+
+You don't have to choose just one. Many teams keep their main business data in a relational database and use a graph database for the parts of the problem that are about relationships.
+
+### What we'll use in this tutorial
+
+We will use **LadybugDB**, an *embedded* graph database. Like SQLite, it runs inside your own program, so there is no server to install. We'll build a small network of people, cities and companies, ask questions about it with **Cypher**, and draw the results as a graph.
+
 [LadybugDB](https://docs.ladybugdb.com){.external target="_blank"} is an embedded graph database (think "SQLite for graphs") that you query with **Cypher**.
 
 **In this notebook we will:**

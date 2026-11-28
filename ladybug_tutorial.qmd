@@ -19,9 +19,9 @@ execute:
 
 ## Why a graph database?
 
-Most of us learn databases as **tables**: rows and columns, like a spreadsheet. That model is called *relational*, and tools like PostgreSQL, MySQL and SQL Server use it. It has worked well for decades.
+Most of us learn databases as **tables**: rows and columns, like a spreadsheet. That model is called *relational*, and tools like PostgreSQL, MySQL, Oracle and SQL Server use it. It has worked well for decades.
 
-A **graph database** stores data differently. It keeps things (**nodes**) and the connections between them (**relationships**). Think of a whiteboard with circles and arrows: people, places and companies are the circles, and "follows", "lives in" and "works at" are the arrows. The arrows are stored as real data, not worked out later.
+A **graph database** stores data differently. It keeps things (**nodes**) and the connections between them (**relationships**). 
 
 ### The key difference
 

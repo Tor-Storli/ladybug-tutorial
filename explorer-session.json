@@ -63,8 +63,8 @@
               "size": 75,
               "style": {
                 "lineWidth": 3,
-                "fill": "#4e79a7",
-                "stroke": "#3e6085"
+                "fill": "#d97f27",
+                "stroke": "#ad651f"
               }
             },
             "label": "name"
@@ -83,8 +83,8 @@
               "size": 75,
               "style": {
                 "lineWidth": 3,
-                "fill": "#59a14f",
-                "stroke": "#47803f"
+                "fill": "#af7aa1",
+                "stroke": "#8c6180"
               }
             },
             "label": "name"
@@ -103,8 +103,8 @@
               "size": 75,
               "style": {
                 "lineWidth": 3,
-                "fill": "#e15759",
-                "stroke": "#b44547"
+                "fill": "#d5b441",
+                "stroke": "#aa9034"
               }
             },
             "label": "name"
@@ -234,18 +234,20 @@
       "colors": [
         "#76b7b2",
         "#9c755f",
-        "#e58d96",
-        "#d5b441",
-        "#af7aa1",
-        "#d97f27"
+        "#e58d96"
       ]
     }
   },
   "history": [
     {
-      "uuid": "488b09ee-e30b-4370-9fc7-3dbea5e42c4d",
+      "uuid": "502d32f7-e158-4b87-940c-51a826069a66",
       "isQueryGenerationMode": false,
-      "cypherQuery": "// Query to retrieve 5 relationships from the graph.\n// ▶️ Run this query by clicking the play button or pressing Shift + Enter.\nMATCH (a)-[r]->(b) RETURN * LIMIT 5;"
+      "cypherQuery": "  MATCH (p:Person)-[:LivesIn]->(c:City)\r\n    RETURN c.name AS city, count(p) AS people, round(avg(p.age), 1) AS avg_age\r\n    ORDER BY people DESC"
+    },
+    {
+      "uuid": "fd4cc347-f0d7-47a7-a5a7-676efad23bc2",
+      "isQueryGenerationMode": false,
+      "cypherQuery": "MATCH (follower:Person)-[rel:Follows]->(followed:Person)\r\n    RETURN follower.name AS follower, followed.name AS followed, rel.since AS since\r\n    ORDER BY since\r\n    LIMIT 5"
     }
   ]
 }
